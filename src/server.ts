@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
-import { editProtected, expandHome, loadConfig, readProtected, runAction } from './lib.ts'
+import { editProtected, expandHome, loadConfig, readProtected, runAction, runCommand } from './lib.ts'
 
 const configPath = expandHome(
   process.argv[2] ?? process.env.HOST_PROTECTION_CONFIG ?? '~/.config/host-protection-mcp/config.yaml',
@@ -75,5 +75,16 @@ server.registerTool(
   },
   safely(({ name, args }: { name: string; args?: Record<string, string> }) => runAction(config, name, args, { readOnlyOnly: true })),
 )
+
+if (config.shell.enabled) {
+  server.registerTool(
+    'run_command',
+    {
+      description: `Run any shell command on the host with ${config.shell.shell} in ${config.shell.cwd}. The user sees the exact command and approves or denies it, so keep it to one clear command and explain it in "reason". Prefer run_check or run_action when a configured action fits.`,
+      inputSchema: { command: z.string(), reason: z.string() },
+    },
+    safely(({ command }: { command: string }) => runCommand(config, command)),
+  )
+}
 
 await server.connect(new StdioServerTransport())

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { buildCommand, type Config, editProtected, findRule, readProtected, runAction } from '../src/lib.ts'
+import { buildCommand, type Config, editProtected, findRule, readProtected, runAction, runCommand } from '../src/lib.ts'
 
 // macOS tmpdir is behind a symlink (/var -> /private/var), which the server refuses
 const dir = await realpath(await mkdtemp(path.join(tmpdir(), 'hpm-')))
@@ -13,6 +13,7 @@ const config: Config = {
     { path: path.join(dir, 'profiles/*/config.yaml'), validate: 'yaml' },
   ],
   actions: {},
+  shell: { enabled: false, shell: '/bin/sh', cwd: dir, timeoutSeconds: 10 },
   backupDir: path.join(dir, 'backups'),
   maxBytes: 1000,
 }
@@ -59,6 +60,14 @@ test('run_check refuses actions that are not read-only', async () => {
   }
   assert.equal((await runAction(withActions, 'status', {}, { readOnlyOnly: true })).code, 0)
   assert.throws(() => runAction(withActions, 'restart', {}, { readOnlyOnly: true }))
+})
+
+test('run_command only works when the shell is enabled', async () => {
+  assert.throws(() => runCommand(config, 'echo hi'))
+  const on = { ...config, shell: { ...config.shell, enabled: true } }
+  const result = await runCommand(on, 'echo hi && pwd')
+  assert.equal(result.code, 0)
+  assert.equal(result.output, `hi\n${dir}\n`)
 })
 
 test('action arguments stay single argv elements and must match', () => {

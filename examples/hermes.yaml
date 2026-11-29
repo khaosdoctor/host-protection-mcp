@@ -20,6 +20,16 @@ actions:
     args:
       source: '[\w.-]+/[\w.-]+|https://[\w./-]+'
     timeoutSeconds: 300
+  enable_plugin:
+    description: Enable an installed plugin by name. Restart afterwards to load it
+    command: [~/.local/bin/hermes, plugins, enable, "{name}"]
+    args:
+      name: '[\w.-]+'
+  disable_plugin:
+    description: Disable a plugin by name. Restart afterwards to unload it
+    command: [~/.local/bin/hermes, plugins, disable, "{name}"]
+    args:
+      name: '[\w.-]+'
 
   # Read-only: run_check runs these without asking. Keep secrets out of their output.
   gateway_status:

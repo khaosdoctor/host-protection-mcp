@@ -37,8 +37,9 @@ Actions run without a shell, and every `{placeholder}` has to match the regex yo
 | `edit_file` | Applies snippet edits to an allowed file, returns the actions to run after it |
 | `run_action` | Runs a configured action |
 | `run_check` | Runs a configured action marked `readOnly`, refuses the rest |
+| `run_command` | Runs any shell command. You see the exact command in the approval prompt. Turn it off with `shell.enabled: false` |
 
-Split the tools by trust in your client. `list_protected`, `read_file` and `run_check` can run without asking, while `edit_file` and `run_action` should always ask.
+Split the tools by trust in your client. `list_protected`, `read_file` and `run_check` can run without asking, while `edit_file`, `run_action` and `run_command` should always ask. Never set `run_command` to "always allow", since that hands the agent a shell on your host.
 
 ## Install
 
@@ -136,6 +137,17 @@ The agent gets the exit code and the last 8000 characters of output back.
 
 Commands that restart the agent's own process will also kill this server before it can answer. For those, schedule the restart a few seconds later, like `systemd-run --user --on-active=3 systemctl --user restart my-agent` in the Hermes example.
 
+### shell
+
+Settings for `run_command`. Configured actions are still useful next to it, since `run_check` can run read-only ones without a prompt.
+
+| Key | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | Set to `false` to remove `run_command` from the tool list |
+| `shell` | `/bin/sh` | The shell that runs the command, called as `shell -c "<command>"` |
+| `cwd` | `~` | The folder commands start in |
+| `timeoutSeconds` | `120` | The command is killed after this long |
+
 ### Top-level keys
 
 | Key | Default | What it does |
@@ -169,7 +181,7 @@ mcp_servers:
     args: [/path/to/host-protection-mcp/src/server.ts]
     trust: untrusted
     tools:
-      include: [edit_file, run_action]
+      include: [edit_file, run_action, run_command]
 ```
 
 If your actions call `systemctl --user` or `journalctl --user`, also pass `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` in the server's `env`, since Hermes starts MCP servers with a trimmed environment.

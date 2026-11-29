@@ -21,9 +21,17 @@ export interface Action {
   readOnly?: boolean
 }
 
+export interface ShellConfig {
+  enabled: boolean
+  shell: string
+  cwd: string
+  timeoutSeconds: number
+}
+
 export interface Config {
   files: FileRule[]
   actions: Record<string, Action>
+  shell: ShellConfig
   backupDir: string
   maxBytes: number
 }
@@ -42,12 +50,18 @@ export interface EditResult {
 export const expandHome = (p: string): string => (p === '~' || p.startsWith('~/') ? path.join(homedir(), p.slice(1)) : p)
 
 export async function loadConfig(file: string): Promise<Config> {
-  const raw = (YAML.parse(await readFile(file, 'utf8')) ?? {}) as Partial<Config>
+  const raw = (YAML.parse(await readFile(file, 'utf8')) ?? {}) as Omit<Partial<Config>, 'shell'> & { shell?: Partial<ShellConfig> }
   const files = (raw.files ?? []).map((f) => ({ ...f, path: path.resolve(expandHome(f.path)) }))
   if (files.length === 0) throw new Error(`${file}: "files" is empty, nothing to protect`)
   return {
     files,
     actions: raw.actions ?? {},
+    shell: {
+      enabled: raw.shell?.enabled ?? true,
+      shell: raw.shell?.shell ?? '/bin/sh',
+      cwd: path.resolve(expandHome(raw.shell?.cwd ?? '~')),
+      timeoutSeconds: raw.shell?.timeoutSeconds ?? 120,
+    },
     backupDir: path.resolve(expandHome(raw.backupDir ?? '~/.local/state/host-protection-mcp/backups')),
     maxBytes: raw.maxBytes ?? 1_000_000,
   }
@@ -154,8 +168,21 @@ export function runAction(
   if (readOnlyOnly && !action.readOnly) throw new Error(`action "${name}" is not read-only, use run_action`)
   const [cmd, ...argv] = buildCommand(action, args)
   if (!cmd) throw new Error(`action "${name}" has an empty command`)
+  return spawnCollect(expandHome(cmd), argv, { timeoutSeconds: action.timeoutSeconds ?? 120 })
+}
+
+// Any command line, through the configured shell. Only safe behind a client that asks for every call.
+export function runCommand(config: Config, command: string): Promise<{ code: number | null; output: string }> {
+  if (!config.shell.enabled) throw new Error('run_command is off, set shell.enabled: true in the config')
+  if (command.trim() === '') throw new Error('empty command')
+  return spawnCollect(config.shell.shell, ['-c', command], { timeoutSeconds: config.shell.timeoutSeconds, cwd: config.shell.cwd })
+}
+
+function spawnCollect(
+  cmd: string, argv: string[], { timeoutSeconds, cwd }: { timeoutSeconds: number; cwd?: string },
+): Promise<{ code: number | null; output: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(expandHome(cmd), argv, { timeout: (action.timeoutSeconds ?? 120) * 1000 })
+    const child = spawn(cmd, argv, { timeout: timeoutSeconds * 1000, cwd })
     let output = ''
     child.stdout.on('data', (d) => (output += d))
     child.stderr.on('data', (d) => (output += d))
