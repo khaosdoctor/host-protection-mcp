@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { buildCommand, findRule, readProtected, writeProtected } from '../src/lib.mjs'
+import { buildCommand, editProtected, findRule, readProtected } from '../src/lib.mjs'
 
 // macOS tmpdir is behind a symlink (/var -> /private/var), which the server refuses
 const dir = await realpath(await mkdtemp(path.join(tmpdir(), 'hpm-')))
@@ -24,14 +24,23 @@ test('only allowed paths match', () => {
   assert.throws(() => findRule(config, path.join(dir, 'profiles/a/b/config.yaml')))
 })
 
-test('write validates, backs up and reports follow-up actions', async () => {
+test('edit validates, backs up and reports follow-up actions', async () => {
   const file = path.join(dir, 'config.yaml')
-  await writeFile(file, 'a: 1\n')
-  await assert.rejects(writeProtected(config, file, 'a: [unclosed'))
-  const result = await writeProtected(config, file, 'a: 2\n')
-  assert.equal(await readFile(file, 'utf8'), 'a: 2\n')
-  assert.equal(await readFile(result.backup, 'utf8'), 'a: 1\n')
+  await writeFile(file, 'a: 1\nb: 1\n')
+  await assert.rejects(editProtected(config, file, [{ old: 'a: 1', new: 'a: [unclosed' }]))
+  await assert.rejects(editProtected(config, file, [{ old: ': 1', new: ': 2' }]))
+  const result = await editProtected(config, file, [{ old: 'a: 1', new: 'a: 2' }])
+  assert.equal(await readFile(file, 'utf8'), 'a: 2\nb: 1\n')
+  assert.equal(await readFile(result.backup, 'utf8'), 'a: 1\nb: 1\n')
   assert.deepEqual(result.after, ['restart'])
+})
+
+test('a missing file is created only by one empty-old edit', async () => {
+  const file = path.join(dir, 'profiles/new/config.yaml')
+  await mkdir(path.dirname(file), { recursive: true })
+  await assert.rejects(editProtected(config, file, [{ old: 'x', new: 'y' }]))
+  await editProtected(config, file, [{ old: '', new: 'c: 1\n' }])
+  assert.equal(await readFile(file, 'utf8'), 'c: 1\n')
 })
 
 test('symlinks are refused', async () => {

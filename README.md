@@ -14,15 +14,17 @@ sequenceDiagram
   participant C as MCP client
   participant Y as You
   participant S as host-protection-mcp (host)
-  A->>C: write_file(config.yaml, content, reason)
+  A->>C: edit_file(config.yaml, edits, reason)
   C->>Y: Approve?
   Y->>C: Yes
-  C->>S: write_file
+  C->>S: edit_file
   S->>S: check allow list, validate, back up, write
   S-->>A: done, run "restart" next
 ```
 
-Writes are refused when the path isn't in the allow list, when the content doesn't parse, or when a symlink is anywhere on the way. Every replaced file gets a backup first.
+The agent never sends a whole file. Each edit is an exact snippet and its replacement, like a small diff, so the approval prompt shows you only what changes. The snippet has to match exactly once.
+
+Edits are refused when the path isn't in the allow list, when the result doesn't parse, or when a symlink is anywhere on the way. Every changed file gets a backup first.
 
 Actions run without a shell, and every `{placeholder}` has to match the regex you declare for it.
 
@@ -32,7 +34,7 @@ Actions run without a shell, and every `{placeholder}` has to match the regex yo
 |---|---|
 | `list_protected` | Lists the allowed files and actions |
 | `read_file` | Reads an allowed file |
-| `write_file` | Replaces an allowed file, returns the actions to run after it |
+| `edit_file` | Applies snippet edits to an allowed file, returns the actions to run after it |
 | `run_action` | Runs a configured action |
 
 ## Install

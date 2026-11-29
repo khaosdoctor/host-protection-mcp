@@ -48,7 +48,31 @@ export async function readProtected(config, requested) {
   return readFile(abs, 'utf8')
 }
 
-export async function writeProtected(config, requested, content) {
+// Each edit replaces one exact, unique snippet, so the approval prompt shows only what changes.
+// A missing file is created by a single edit with an empty "old".
+export function applyEdits(current, edits) {
+  if (current === null) {
+    if (edits.length !== 1 || edits[0].old !== '') throw new Error('file does not exist, create it with one edit whose "old" is empty')
+    return edits[0].new
+  }
+  let next = current
+  for (const { old, new: replacement } of edits) {
+    if (old === '') throw new Error('"old" can only be empty when creating a file')
+    const count = next.split(old).length - 1
+    if (count !== 1) throw new Error(`"old" must match exactly once, it matched ${count} times: ${old.slice(0, 80)}`)
+    next = next.replace(old, () => replacement)
+  }
+  return next
+}
+
+export async function editProtected(config, requested, edits) {
+  const { abs } = findRule(config, requested)
+  await assertNoSymlinks(abs)
+  const current = await readFile(abs, 'utf8').catch((err) => (err.code === 'ENOENT' ? null : Promise.reject(err)))
+  return writeProtected(config, abs, applyEdits(current, edits))
+}
+
+async function writeProtected(config, requested, content) {
   const { abs, rule } = findRule(config, requested)
   if (Buffer.byteLength(content) > config.maxBytes) throw new Error(`content is over ${config.maxBytes} bytes`)
   validate(rule.validate, content)

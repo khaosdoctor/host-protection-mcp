@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
-import { expandHome, loadConfig, readProtected, runAction, writeProtected } from './lib.mjs'
+import { editProtected, expandHome, loadConfig, readProtected, runAction } from './lib.mjs'
 
 const configPath = expandHome(
   process.argv[2] ?? process.env.HOST_PROTECTION_CONFIG ?? '~/.config/host-protection-mcp/config.yaml',
@@ -36,12 +36,16 @@ server.registerTool(
 )
 
 server.registerTool(
-  'write_file',
+  'edit_file',
   {
-    description: 'Replace a protected file with new content. The user approves every call, so explain the change in "reason". The result lists actions to run afterwards, like a restart.',
-    inputSchema: { path: z.string(), content: z.string(), reason: z.string() },
+    description: 'Change a protected file. Each edit replaces one exact snippet ("old", which must appear exactly once) with "new". Keep snippets small: the user reads them to approve the call. To create a missing file, send one edit with an empty "old". The result lists actions to run afterwards, like a restart.',
+    inputSchema: {
+      path: z.string(),
+      edits: z.array(z.object({ old: z.string(), new: z.string() })).min(1),
+      reason: z.string(),
+    },
   },
-  safely(({ path, content }) => writeProtected(config, path, content)),
+  safely(({ path, edits }) => editProtected(config, path, edits)),
 )
 
 server.registerTool(
