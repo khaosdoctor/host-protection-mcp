@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { buildCommand, findRule, readProtected, writeProtected } from '../src/lib.mjs'
+
+// macOS tmpdir is behind a symlink (/var -> /private/var), which the server refuses
+const dir = await realpath(await mkdtemp(path.join(tmpdir(), 'hpm-')))
+const config = {
+  files: [
+    { path: path.join(dir, 'config.yaml'), validate: 'yaml', after: ['restart'] },
+    { path: path.join(dir, 'profiles/*/config.yaml'), validate: 'yaml' },
+  ],
+  actions: {},
+  backupDir: path.join(dir, 'backups'),
+  maxBytes: 1000,
+}
+
+test('only allowed paths match', () => {
+  assert.ok(findRule(config, path.join(dir, 'profiles/local/config.yaml')))
+  assert.throws(() => findRule(config, path.join(dir, '.env')))
+  assert.throws(() => findRule(config, path.join(dir, 'profiles/../.env')))
+  assert.throws(() => findRule(config, path.join(dir, 'profiles/a/b/config.yaml')))
+})
+
+test('write validates, backs up and reports follow-up actions', async () => {
+  const file = path.join(dir, 'config.yaml')
+  await writeFile(file, 'a: 1\n')
+  await assert.rejects(writeProtected(config, file, 'a: [unclosed'))
+  const result = await writeProtected(config, file, 'a: 2\n')
+  assert.equal(await readFile(file, 'utf8'), 'a: 2\n')
+  assert.equal(await readFile(result.backup, 'utf8'), 'a: 1\n')
+  assert.deepEqual(result.after, ['restart'])
+})
+
+test('symlinks are refused', async () => {
+  const secret = path.join(dir, 'secret')
+  await writeFile(secret, 'key')
+  await symlink(secret, path.join(dir, 'profiles-link'))
+  const linked = { ...config, files: [{ path: path.join(dir, 'profiles-link') }] }
+  await assert.rejects(readProtected(linked, path.join(dir, 'profiles-link')))
+})
+
+test('action arguments stay single argv elements and must match', () => {
+  const action = { command: ['hermes', 'plugins', 'install', '{source}'], args: { source: '[\\w.-]+/[\\w.-]+' } }
+  assert.deepEqual(buildCommand(action, { source: 'me/plugin' }), ['hermes', 'plugins', 'install', 'me/plugin'])
+  assert.throws(() => buildCommand(action, { source: 'me/plugin; rm -rf ~' }))
+  assert.throws(() => buildCommand(action, {}))
+  assert.throws(() => buildCommand(action, { source: 'me/p', extra: 'x' }))
+})

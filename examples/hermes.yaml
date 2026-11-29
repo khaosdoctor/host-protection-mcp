@@ -1,0 +1,25 @@
+# Hermes Agent running its tools in a sandbox, with this server outside it.
+# Paths take ~ and globs (* stays inside one folder, ** crosses folders).
+files:
+  - path: ~/.hermes/config.yaml
+    validate: yaml
+    after: [restart]
+  - path: ~/.hermes/profiles/*/config.yaml
+    validate: yaml
+    after: [restart]
+  - path: ~/.hermes/SOUL.md
+  - path: ~/.hermes/profiles/*/SOUL.md
+
+actions:
+  restart:
+    description: Restart the Hermes gateway a few seconds from now, so this call can return first
+    command: [systemd-run, --user, --on-active=3, systemctl, --user, restart, hermes-gateway]
+  install_plugin:
+    description: Install a Hermes plugin with its safety scan. source is owner/repo or a git URL
+    command: [~/.local/bin/hermes, plugins, install, "{source}"]
+    args:
+      source: '[\w.-]+/[\w.-]+|https://[\w./-]+'
+    timeoutSeconds: 300
+
+# backupDir: ~/.local/state/host-protection-mcp/backups
+# maxBytes: 1000000

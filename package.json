@@ -1,0 +1,21 @@
+{
+  "name": "host-protection-mcp",
+  "version": "0.1.0",
+  "description": "MCP server that lets a sandboxed agent ask to change protected host files and run host actions, with every call approved by you",
+  "type": "module",
+  "bin": { "host-protection-mcp": "src/server.mjs" },
+  "files": ["src", "examples"],
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=22" },
+  "repository": "github:khaosdoctor/host-protection-mcp",
+  "keywords": ["mcp", "sandbox", "agent", "hermes", "approval"],
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  }
+}
