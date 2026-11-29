@@ -2,50 +2,57 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
-import { editProtected, expandHome, loadConfig, readProtected, runAction } from './lib.mjs'
+import { editProtected, expandHome, loadConfig, readProtected, runAction } from './lib.ts'
 
 const configPath = expandHome(
   process.argv[2] ?? process.env.HOST_PROTECTION_CONFIG ?? '~/.config/host-protection-mcp/config.yaml',
 )
 const config = await loadConfig(configPath)
 
-const text = (value) => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] })
-const safely = (fn) => async (input) => {
-  try {
-    return text(await fn(input))
-  } catch (err) {
-    return { ...text(err.message), isError: true }
+const text = (value: unknown) => ({
+  content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
+})
+const safely =
+  <T>(fn: (input: T) => unknown) =>
+  async (input: T) => {
+    try {
+      return text(await fn(input))
+    } catch (err) {
+      return { ...text(err instanceof Error ? err.message : String(err)), isError: true }
+    }
   }
-}
 
 const server = new McpServer({ name: 'host-protection-mcp', version: '0.1.0' })
 
 server.registerTool(
   'list_protected',
   { description: 'List the files you may read or change through this server, and the actions you may run.' },
-  safely(async () => ({
+  safely(() => ({
     files: config.files.map(({ path, validate, after }) => ({ path, validate: validate ?? 'none', after: after ?? [] })),
-    actions: Object.fromEntries(Object.entries(config.actions).map(([name, a]) => [name, { description: a.description ?? '', args: a.args ?? {} }])),
+    actions: Object.fromEntries(
+      Object.entries(config.actions).map(([name, a]) => [name, { description: a.description ?? '', args: a.args ?? {} }]),
+    ),
   })),
 )
 
 server.registerTool(
   'read_file',
   { description: 'Read a protected file.', inputSchema: { path: z.string() } },
-  safely(({ path }) => readProtected(config, path)),
+  safely(({ path }: { path: string }) => readProtected(config, path)),
 )
 
 server.registerTool(
   'edit_file',
   {
-    description: 'Change a protected file. Each edit replaces one exact snippet ("old", which must appear exactly once) with "new". Keep snippets small: the user reads them to approve the call. To create a missing file, send one edit with an empty "old". The result lists actions to run afterwards, like a restart.',
+    description:
+      'Change a protected file. Each edit replaces one exact snippet ("old", which must appear exactly once) with "new". Keep snippets small: the user reads them to approve the call. To create a missing file, send one edit with an empty "old". The result lists actions to run afterwards, like a restart.',
     inputSchema: {
       path: z.string(),
       edits: z.array(z.object({ old: z.string(), new: z.string() })).min(1),
       reason: z.string(),
     },
   },
-  safely(({ path, edits }) => editProtected(config, path, edits)),
+  safely(({ path, edits }: { path: string; edits: { old: string; new: string }[] }) => editProtected(config, path, edits)),
 )
 
 server.registerTool(
@@ -54,7 +61,7 @@ server.registerTool(
     description: 'Run one of the configured actions, like a restart or a plugin install. The user approves every call.',
     inputSchema: { name: z.string(), args: z.record(z.string(), z.string()).optional(), reason: z.string() },
   },
-  safely(({ name, args }) => runAction(config, name, args)),
+  safely(({ name, args }: { name: string; args?: Record<string, string> }) => runAction(config, name, args)),
 )
 
 await server.connect(new StdioServerTransport())

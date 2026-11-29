@@ -3,11 +3,11 @@ import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { buildCommand, editProtected, findRule, readProtected } from '../src/lib.mjs'
+import { buildCommand, type Config, editProtected, findRule, readProtected } from '../src/lib.ts'
 
 // macOS tmpdir is behind a symlink (/var -> /private/var), which the server refuses
 const dir = await realpath(await mkdtemp(path.join(tmpdir(), 'hpm-')))
-const config = {
+const config: Config = {
   files: [
     { path: path.join(dir, 'config.yaml'), validate: 'yaml', after: ['restart'] },
     { path: path.join(dir, 'profiles/*/config.yaml'), validate: 'yaml' },
@@ -31,6 +31,7 @@ test('edit validates, backs up and reports follow-up actions', async () => {
   await assert.rejects(editProtected(config, file, [{ old: ': 1', new: ': 2' }]))
   const result = await editProtected(config, file, [{ old: 'a: 1', new: 'a: 2' }])
   assert.equal(await readFile(file, 'utf8'), 'a: 2\nb: 1\n')
+  assert.ok(result.backup)
   assert.equal(await readFile(result.backup, 'utf8'), 'a: 1\nb: 1\n')
   assert.deepEqual(result.after, ['restart'])
 })

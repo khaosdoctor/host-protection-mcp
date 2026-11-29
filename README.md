@@ -39,7 +39,7 @@ Actions run without a shell, and every `{placeholder}` has to match the regex yo
 
 ## Install
 
-You need Node 22 or newer.
+You need Node 22.18 or newer. It's written in TypeScript and Node runs the `.ts` files directly, so there's no build step.
 
 ```sh
 git clone https://github.com/khaosdoctor/host-protection-mcp.git
@@ -92,14 +92,14 @@ In Hermes, mark it as untrusted and you'll get Approve and Deny buttons for ever
 mcp_servers:
   host_protection:
     command: node
-    args: [/path/to/host-protection-mcp/src/server.mjs]
+    args: [/path/to/host-protection-mcp/src/server.ts]
     trust: untrusted
 ```
 
 In Claude Code, add it and leave its tools out of your allow list so every call prompts.
 
 ```sh
-claude mcp add host-protection -- node /path/to/host-protection-mcp/src/server.mjs
+claude mcp add host-protection -- node /path/to/host-protection-mcp/src/server.ts
 ```
 
 ## Running with Docker
@@ -120,6 +120,7 @@ Actions run inside the container too, so host commands like `systemctl --user` w
 
 ```sh
 npm install
+npm run typecheck
 npm test
 ```
 

@@ -4,4 +4,4 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY src ./src
 ENV HOST_PROTECTION_CONFIG=/config/config.yaml
-ENTRYPOINT ["node", "/app/src/server.mjs"]
+ENTRYPOINT ["node", "/app/src/server.ts"]
