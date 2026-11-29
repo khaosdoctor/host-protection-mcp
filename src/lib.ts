@@ -18,6 +18,7 @@ export interface Action {
   description?: string
   args?: Record<string, string>
   timeoutSeconds?: number
+  readOnly?: boolean
 }
 
 export interface Config {
@@ -144,9 +145,13 @@ export function buildCommand(action: Action, args: Record<string, string> = {}):
   )
 }
 
-export function runAction(config: Config, name: string, args?: Record<string, string>): Promise<{ code: number | null; output: string }> {
+// readOnlyOnly backs run_check, the tool a client can trust without asking
+export function runAction(
+  config: Config, name: string, args?: Record<string, string>, { readOnlyOnly = false } = {},
+): Promise<{ code: number | null; output: string }> {
   const action = config.actions[name]
   if (!action) throw new Error(`unknown action "${name}"`)
+  if (readOnlyOnly && !action.readOnly) throw new Error(`action "${name}" is not read-only, use run_action`)
   const [cmd, ...argv] = buildCommand(action, args)
   if (!cmd) throw new Error(`action "${name}" has an empty command`)
   return new Promise((resolve, reject) => {

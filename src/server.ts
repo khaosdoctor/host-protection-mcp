@@ -30,7 +30,10 @@ server.registerTool(
   safely(() => ({
     files: config.files.map(({ path, validate, after }) => ({ path, validate: validate ?? 'none', after: after ?? [] })),
     actions: Object.fromEntries(
-      Object.entries(config.actions).map(([name, a]) => [name, { description: a.description ?? '', args: a.args ?? {} }]),
+      Object.entries(config.actions).map(([name, a]) => [
+        name,
+        { description: a.description ?? '', args: a.args ?? {}, readOnly: a.readOnly ?? false },
+      ]),
     ),
   })),
 )
@@ -62,6 +65,15 @@ server.registerTool(
     inputSchema: { name: z.string(), args: z.record(z.string(), z.string()).optional(), reason: z.string() },
   },
   safely(({ name, args }: { name: string; args?: Record<string, string> }) => runAction(config, name, args)),
+)
+
+server.registerTool(
+  'run_check',
+  {
+    description: 'Run a read-only action, like a status or log check. Only actions marked readOnly are allowed, so this runs without asking the user.',
+    inputSchema: { name: z.string(), args: z.record(z.string(), z.string()).optional() },
+  },
+  safely(({ name, args }: { name: string; args?: Record<string, string> }) => runAction(config, name, args, { readOnlyOnly: true })),
 )
 
 await server.connect(new StdioServerTransport())

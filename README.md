@@ -36,6 +36,9 @@ Actions run without a shell, and every `{placeholder}` has to match the regex yo
 | `read_file` | Reads an allowed file |
 | `edit_file` | Applies snippet edits to an allowed file, returns the actions to run after it |
 | `run_action` | Runs a configured action |
+| `run_check` | Runs a configured action marked `readOnly`, refuses the rest |
+
+Split the tools by trust in your client. `list_protected`, `read_file` and `run_check` can run without asking, while `edit_file` and `run_action` should always ask.
 
 ## Install
 
@@ -127,6 +130,7 @@ Each key under `actions` is a name the agent passes to `run_action`.
 | `description` | no | | Shown to the agent in `list_protected`, so it knows when to use the action |
 | `args` | no | `{}` | Placeholders the agent can fill. The key is the placeholder name used as `{name}` in `command`, the value is a regex the whole value has to match. Undeclared arguments are refused |
 | `timeoutSeconds` | no | `120` | The command is killed after this long |
+| `readOnly` | no | `false` | Lets `run_check` run it. Only mark commands that change nothing and don't print secrets, since `run_check` usually runs without asking |
 
 The agent gets the exit code and the last 8000 characters of output back.
 
@@ -148,17 +152,27 @@ cp ~/.local/state/host-protection-mcp/backups/_home_me_.hermes_config.yaml.17644
 
 ## Connecting a client
 
-The approval comes from your client, so set it to always ask for this server.
+The approval comes from your client, so set it to always ask for the tools that change things.
 
-In Hermes, mark it as untrusted and you'll get Approve and Deny buttons for every call.
+In Hermes, add the server twice with a different trust level. You'll get Approve and Deny buttons for every call to the untrusted one.
 
 ```yaml
 mcp_servers:
-  host_protection:
+  host_read:
+    command: node
+    args: [/path/to/host-protection-mcp/src/server.ts]
+    trust: full
+    tools:
+      include: [list_protected, read_file, run_check]
+  host_write:
     command: node
     args: [/path/to/host-protection-mcp/src/server.ts]
     trust: untrusted
+    tools:
+      include: [edit_file, run_action]
 ```
+
+If your actions call `systemctl --user` or `journalctl --user`, also pass `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` in the server's `env`, since Hermes starts MCP servers with a trimmed environment.
 
 In Claude Code, add it and leave its tools out of your allow list so every call prompts.
 

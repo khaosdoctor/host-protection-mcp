@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { buildCommand, type Config, editProtected, findRule, readProtected } from '../src/lib.ts'
+import { buildCommand, type Config, editProtected, findRule, readProtected, runAction } from '../src/lib.ts'
 
 // macOS tmpdir is behind a symlink (/var -> /private/var), which the server refuses
 const dir = await realpath(await mkdtemp(path.join(tmpdir(), 'hpm-')))
@@ -50,6 +50,15 @@ test('symlinks are refused', async () => {
   await symlink(secret, path.join(dir, 'profiles-link'))
   const linked = { ...config, files: [{ path: path.join(dir, 'profiles-link') }] }
   await assert.rejects(readProtected(linked, path.join(dir, 'profiles-link')))
+})
+
+test('run_check refuses actions that are not read-only', async () => {
+  const withActions: Config = {
+    ...config,
+    actions: { status: { command: ['true'], readOnly: true }, restart: { command: ['true'] } },
+  }
+  assert.equal((await runAction(withActions, 'status', {}, { readOnlyOnly: true })).code, 0)
+  assert.throws(() => runAction(withActions, 'restart', {}, { readOnlyOnly: true }))
 })
 
 test('action arguments stay single argv elements and must match', () => {

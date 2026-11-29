@@ -21,5 +21,50 @@ actions:
       source: '[\w.-]+/[\w.-]+|https://[\w./-]+'
     timeoutSeconds: 300
 
+  # Read-only: run_check runs these without asking. Keep secrets out of their output.
+  gateway_status:
+    description: systemd status of the Hermes gateway
+    command: [systemctl, --user, status, hermes-gateway, --no-pager, --lines=0]
+    readOnly: true
+  gateway_logs:
+    description: Last N lines of the gateway log (1-500)
+    command: [journalctl, --user, -u, hermes-gateway, --no-pager, -n, "{lines}"]
+    args:
+      lines: '[1-9]\d{0,2}'
+    readOnly: true
+  hermes_status:
+    description: Status of every Hermes component
+    command: [~/.local/bin/hermes, status]
+    readOnly: true
+  hermes_doctor:
+    description: Check Hermes configuration and dependencies
+    command: [~/.local/bin/hermes, doctor]
+    timeoutSeconds: 180
+    readOnly: true
+  config_check:
+    description: Check config.yaml for missing or outdated keys
+    command: [~/.local/bin/hermes, config, check]
+    readOnly: true
+  plugins_list:
+    description: Installed plugins and whether they are enabled
+    command: [~/.local/bin/hermes, plugins, list]
+    readOnly: true
+  mcp_list:
+    description: Configured MCP servers
+    command: [~/.local/bin/hermes, mcp, list]
+    readOnly: true
+  cron_list:
+    description: Scheduled cron jobs
+    command: [~/.local/bin/hermes, cron, list]
+    readOnly: true
+  disk:
+    description: Free disk space
+    command: [df, -h, /, /home]
+    readOnly: true
+  memory:
+    description: Free memory
+    command: [free, -h]
+    readOnly: true
+
 # backupDir: ~/.local/state/host-protection-mcp/backups
 # maxBytes: 1000000
