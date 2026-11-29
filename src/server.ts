@@ -26,9 +26,14 @@ const server = new McpServer({ name: 'host-protection-mcp', version: '0.1.0' })
 
 server.registerTool(
   'list_protected',
-  { description: 'List the files you may read or change through this server, and the actions you may run.' },
+  {
+    description:
+      'List the places you can read (and write, where write is true) without asking, and the actions you may run. Anything else goes through read_any_file or edit_any_file, which ask the user.',
+  },
   safely(() => ({
-    files: config.files.map(({ path, validate, after }) => ({ path, validate: validate ?? 'none', after: after ?? [] })),
+    files: config.files.map(({ path, validate, after, write }) => ({
+      path, write: write ?? false, validate: validate ?? 'none', after: after ?? [],
+    })),
     actions: Object.fromEntries(
       Object.entries(config.actions).map(([name, a]) => [
         name,
@@ -38,24 +43,37 @@ server.registerTool(
   })),
 )
 
+const editHelp =
+  'Each edit replaces one exact snippet ("old", which must appear exactly once) with "new". Keep snippets small. To create a missing file, send one edit with an empty "old". The result lists actions to run afterwards, like a restart.'
+const editSchema = {
+  path: z.string(),
+  edits: z.array(z.object({ old: z.string(), new: z.string() })).min(1),
+  reason: z.string(),
+}
+type EditInput = { path: string; edits: { old: string; new: string }[] }
+
 server.registerTool(
   'read_file',
-  { description: 'Read a protected file.', inputSchema: { path: z.string() } },
+  { description: 'Read a file from the allowed list without asking. Other paths: read_any_file.', inputSchema: { path: z.string() } },
   safely(({ path }: { path: string }) => readProtected(config, path)),
 )
 
 server.registerTool(
+  'read_any_file',
+  { description: 'Read any file on the host. The user approves every call.', inputSchema: { path: z.string(), reason: z.string() } },
+  safely(({ path }: { path: string }) => readProtected(config, path, 'any')),
+)
+
+server.registerTool(
   'edit_file',
-  {
-    description:
-      'Change a protected file. Each edit replaces one exact snippet ("old", which must appear exactly once) with "new". Keep snippets small: the user reads them to approve the call. To create a missing file, send one edit with an empty "old". The result lists actions to run afterwards, like a restart.',
-    inputSchema: {
-      path: z.string(),
-      edits: z.array(z.object({ old: z.string(), new: z.string() })).min(1),
-      reason: z.string(),
-    },
-  },
-  safely(({ path, edits }: { path: string; edits: { old: string; new: string }[] }) => editProtected(config, path, edits)),
+  { description: `Change a file in the allowed list marked write: true, without asking. Other paths: edit_any_file. ${editHelp}`, inputSchema: editSchema },
+  safely(({ path, edits }: EditInput) => editProtected(config, path, edits)),
+)
+
+server.registerTool(
+  'edit_any_file',
+  { description: `Change any file on the host. The user reads the snippets to approve every call. ${editHelp}`, inputSchema: editSchema },
+  safely(({ path, edits }: EditInput) => editProtected(config, path, edits, 'any')),
 )
 
 server.registerTool(

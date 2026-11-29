@@ -11,7 +11,11 @@ export interface FileRule {
   path: string
   validate?: Validator
   after?: string[]
+  write?: boolean
 }
+
+// "allowed" is the no-prompt tools (read_file, edit_file), "any" is the tools behind an approval
+export type Mode = 'allowed' | 'any'
 
 export interface Action {
   command: string[]
@@ -68,10 +72,14 @@ export async function loadConfig(file: string): Promise<Config> {
 }
 
 // path.resolve folds "..", so a request can only match a rule by naming a path the rule allows
-export function findRule(config: Config, requested: string): { abs: string; rule: FileRule } {
+export function matchRule(config: Config, requested: string): { abs: string; rule: FileRule | undefined } {
   const abs = path.resolve(expandHome(requested))
-  const rule = config.files.find((f) => path.matchesGlob(abs, f.path))
-  if (!rule) throw new Error(`${abs} is not in the allowed list`)
+  return { abs, rule: config.files.find((f) => path.matchesGlob(abs, f.path)) }
+}
+
+export function findRule(config: Config, requested: string): { abs: string; rule: FileRule } {
+  const { abs, rule } = matchRule(config, requested)
+  if (!rule) throw new Error(`${abs} is not in the allowed list, use the *_any_file tool to ask the user`)
   return { abs, rule }
 }
 
@@ -100,9 +108,10 @@ export function validate(kind: Validator | undefined, content: string): void {
   }
 }
 
-export async function readProtected(config: Config, requested: string): Promise<string> {
-  const { abs } = findRule(config, requested)
-  await assertNoSymlinks(abs)
+// In "any" mode the user approves the exact path, so symlinks are their call
+export async function readProtected(config: Config, requested: string, mode: Mode = 'allowed'): Promise<string> {
+  const abs = mode === 'any' ? matchRule(config, requested).abs : findRule(config, requested).abs
+  if (mode === 'allowed') await assertNoSymlinks(abs)
   return readFile(abs, 'utf8')
 }
 
@@ -123,13 +132,23 @@ export function applyEdits(current: string | null, edits: Edit[]): string {
   return next
 }
 
-export async function editProtected(config: Config, requested: string, edits: Edit[]): Promise<EditResult> {
-  const { abs, rule } = findRule(config, requested)
-  const existing = await assertNoSymlinks(abs)
+export async function editProtected(config: Config, requested: string, edits: Edit[], mode: Mode = 'allowed'): Promise<EditResult> {
+  let { abs, rule } = matchRule(config, requested)
+  let existing: Stats | null
+  if (mode === 'allowed') {
+    if (!rule) throw new Error(`${abs} is not in the allowed list, use edit_any_file to ask the user`)
+    if (!rule.write) throw new Error(`${abs} needs approval to change, use edit_any_file`)
+    existing = await assertNoSymlinks(abs)
+  } else {
+    // Write through a symlink to its target instead of replacing the link with a file
+    abs = await realpath(abs).catch(() => abs)
+    rule = matchRule(config, abs).rule ?? rule
+    existing = await lstat(abs).catch(() => null)
+  }
   const current = existing ? await readFile(abs, 'utf8') : null
   const content = applyEdits(current, edits)
   if (Buffer.byteLength(content) > config.maxBytes) throw new Error(`content is over ${config.maxBytes} bytes`)
-  validate(rule.validate, content)
+  validate(rule?.validate, content)
 
   let backup: string | null = null
   if (existing) {
@@ -140,7 +159,7 @@ export async function editProtected(config: Config, requested: string, edits: Ed
   const tmp = `${abs}.host-protection-${process.pid}`
   await writeFile(tmp, content, { mode: existing ? existing.mode & 0o777 : 0o600 })
   await rename(tmp, abs)
-  return { path: abs, backup, after: rule.after ?? [] }
+  return { path: abs, backup, after: rule?.after ?? [] }
 }
 
 // Each {name} placeholder becomes one argv element, so values never reach a shell

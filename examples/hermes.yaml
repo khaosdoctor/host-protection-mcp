@@ -1,5 +1,7 @@
 # Hermes Agent running its tools in a sandbox, with this server outside it.
 # Paths take ~ and globs (* stays inside one folder, ** crosses folders).
+# Listed paths are read without asking, and written without asking when write is true.
+# Every other path, and writes to the rest, go through read_any_file / edit_any_file, which ask.
 files:
   - path: ~/.hermes/config.yaml
     validate: yaml
@@ -9,6 +11,10 @@ files:
     after: [restart]
   - path: ~/.hermes/SOUL.md
   - path: ~/.hermes/profiles/*/SOUL.md
+  - path: ~/.hermes/logs/**
+  - path: ~/.config/host-protection-mcp/config.yaml
+  - path: ~/.hermes/skills/**
+    write: true
 
 actions:
   restart:

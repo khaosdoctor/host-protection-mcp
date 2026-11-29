@@ -9,8 +9,9 @@ import { buildCommand, type Config, editProtected, findRule, readProtected, runA
 const dir = await realpath(await mkdtemp(path.join(tmpdir(), 'hpm-')))
 const config: Config = {
   files: [
-    { path: path.join(dir, 'config.yaml'), validate: 'yaml', after: ['restart'] },
-    { path: path.join(dir, 'profiles/*/config.yaml'), validate: 'yaml' },
+    { path: path.join(dir, 'config.yaml'), validate: 'yaml', after: ['restart'], write: true },
+    { path: path.join(dir, 'profiles/*/config.yaml'), validate: 'yaml', write: true },
+    { path: path.join(dir, 'readonly.yaml'), validate: 'yaml' },
   ],
   actions: {},
   shell: { enabled: false, shell: '/bin/sh', cwd: dir, timeoutSeconds: 10 },
@@ -43,6 +44,24 @@ test('a missing file is created only by one empty-old edit', async () => {
   await assert.rejects(editProtected(config, file, [{ old: 'x', new: 'y' }]))
   await editProtected(config, file, [{ old: '', new: 'c: 1\n' }])
   assert.equal(await readFile(file, 'utf8'), 'c: 1\n')
+})
+
+test('allowed tools refuse unlisted or read-only paths, any-file tools take them', async () => {
+  const listedReadOnly = path.join(dir, 'readonly.yaml')
+  const unlisted = path.join(dir, 'other.txt')
+  await writeFile(listedReadOnly, 'x: 1\n')
+  await writeFile(unlisted, 'hello\n')
+  assert.equal(await readProtected(config, listedReadOnly), 'x: 1\n')
+  await assert.rejects(readProtected(config, unlisted))
+  assert.equal(await readProtected(config, unlisted, 'any'), 'hello\n')
+  await assert.rejects(editProtected(config, listedReadOnly, [{ old: '1', new: '2' }]))
+  await assert.rejects(editProtected(config, unlisted, [{ old: 'hello', new: 'bye' }]))
+  await editProtected(config, listedReadOnly, [{ old: 'x: 1', new: 'x: [broken' }], 'any').then(
+    () => assert.fail('validation should still apply in any mode'),
+    () => {},
+  )
+  await editProtected(config, unlisted, [{ old: 'hello', new: 'bye' }], 'any')
+  assert.equal(await readFile(unlisted, 'utf8'), 'bye\n')
 })
 
 test('symlinks are refused', async () => {

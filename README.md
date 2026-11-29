@@ -2,7 +2,7 @@
 
 An MCP server for agents that run their tools inside a sandbox but still need to change a few files on the host, like their own config, or run a restart.
 
-The agent can't touch those files from the sandbox. It asks this server instead, you approve the call in your MCP client, and the server does the write or runs the command on the host. Anything that isn't in your config file is refused.
+The agent can't touch those files from the sandbox. It asks this server instead, you approve the call in your MCP client, and the server does the write or runs the command on the host. Paths and commands in your config file can run without a prompt, and everything else asks you first.
 
 I built this for [Hermes Agent](https://github.com/NousResearch/hermes-agent) on my homelab, but nothing in the code is Hermes specific.
 
@@ -24,7 +24,7 @@ sequenceDiagram
 
 The agent never sends a whole file. Each edit is an exact snippet and its replacement, like a small diff, so the approval prompt shows you only what changes. The snippet has to match exactly once.
 
-Edits are refused when the path isn't in the allow list, when the result doesn't parse, or when a symlink is anywhere on the way. Every changed file gets a backup first.
+Edits are refused when the result doesn't parse. The no-prompt tools also refuse paths outside the allow list and symlinks anywhere on the way. Every changed file gets a backup first.
 
 Actions run without a shell, and every `{placeholder}` has to match the regex you declare for it.
 
@@ -33,13 +33,15 @@ Actions run without a shell, and every `{placeholder}` has to match the regex yo
 | Tool | Does |
 |---|---|
 | `list_protected` | Lists the allowed files and actions |
-| `read_file` | Reads an allowed file |
-| `edit_file` | Applies snippet edits to an allowed file, returns the actions to run after it |
+| `read_file` | Reads a file from the allow list |
+| `read_any_file` | Reads any file |
+| `edit_file` | Applies snippet edits to an allow-list file marked `write: true`, returns the actions to run after it |
+| `edit_any_file` | Applies snippet edits to any file |
 | `run_action` | Runs a configured action |
 | `run_check` | Runs a configured action marked `readOnly`, refuses the rest |
 | `run_command` | Runs any shell command. You see the exact command in the approval prompt. Turn it off with `shell.enabled: false` |
 
-Split the tools by trust in your client. `list_protected`, `read_file` and `run_check` can run without asking, while `edit_file`, `run_action` and `run_command` should always ask. Never set `run_command` to "always allow", since that hands the agent a shell on your host.
+Split the tools by trust in your client. `list_protected`, `read_file`, `edit_file` and `run_check` only touch what your config allows, so they can run without asking. `read_any_file`, `edit_any_file`, `run_action` and `run_command` should always ask. Never set `run_command` to "always allow", since that hands the agent a shell on your host.
 
 ## Install
 
@@ -111,12 +113,13 @@ maxBytes: 1000000
 
 ### files
 
-Each entry allows one file, or a group of files with a glob. The agent can read these with `read_file` and change them with `edit_file`.
+Each entry is one file, or a group of files with a glob, that the agent can read with `read_file` without a prompt. Entries with `write: true` can also be changed with `edit_file` without a prompt. Any other read or write goes through `read_any_file` or `edit_any_file`, and `validate` and `after` still apply there when the path matches an entry.
 
 | Key | Required | Default | What it does |
 |---|---|---|---|
 | `path` | yes | | The file. `~` is your home folder. `*` matches inside one folder, `**` matches across folders |
 | `validate` | no | `none` | Checks the file after the edit and refuses it if it doesn't parse. `yaml`, `json` or `none` |
+| `write` | no | `false` | Lets `edit_file` change it without a prompt |
 | `after` | no | `[]` | Names of actions the agent is told to run after a successful edit, like a restart. The server doesn't run them, the agent asks for them with `run_action` and you approve that too |
 
 Paths are compared after `..` is resolved, so `~/.hermes/profiles/../.env` doesn't match `~/.hermes/profiles/*/SOUL.md`.
@@ -175,13 +178,13 @@ mcp_servers:
     args: [/path/to/host-protection-mcp/src/server.ts]
     trust: full
     tools:
-      include: [list_protected, read_file, run_check]
+      include: [list_protected, read_file, edit_file, run_check]
   host_write:
     command: node
     args: [/path/to/host-protection-mcp/src/server.ts]
     trust: untrusted
     tools:
-      include: [edit_file, run_action, run_command]
+      include: [read_any_file, edit_any_file, run_action, run_command]
 ```
 
 If your actions call `systemctl --user` or `journalctl --user`, also pass `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` in the server's `env`, since Hermes starts MCP servers with a trimmed environment.
