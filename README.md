@@ -1,10 +1,8 @@
 # host-protection-mcp
 
-An MCP server for agents that run their tools inside a sandbox but still need to change a few files on the host, like their own config, or run a restart.
+An MCP server for agents that run their tools inside a sandbox but still need to change things on the host.
 
-The agent can't touch those files from the sandbox. It asks this server instead, you approve the call in your MCP client, and the server does the write or runs the command on the host. Paths and commands in your config file can run without a prompt, and everything else asks you first.
-
-I built this for [Hermes Agent](https://github.com/NousResearch/hermes-agent) on my homelab, but nothing in the code is Hermes specific.
+The agent can't touch those files from the sandbox. It asks this server instead, you approve the call in your MCP client, and the server does the write or runs the command on the host. Think of it as "intents".
 
 ## How it works
 
@@ -22,15 +20,11 @@ sequenceDiagram
   S-->>A: done, run "restart" next
 ```
 
-The agent never sends a whole file. Each edit is an exact snippet and its replacement, like a small diff, so the approval prompt shows you only what changes. The snippet has to match exactly once.
-
-Edits are refused when the result doesn't parse. The no-prompt tools also refuse paths outside the allow list and symlinks anywhere on the way. Every changed file gets a backup first.
-
-Actions run without a shell, and every `{placeholder}` has to match the regex you declare for it.
+The calls won't send the whole file, but a snippet of what is being looked at and what needs to be changed. Like a small diff. All the edits are refused when the result doesn't parse. The no-prompt tools also refuse paths outside the allow list and symlinks.
 
 ## Tools
 
-| Tool | Does |
+| Tool | Action |
 |---|---|
 | `list_protected` | Lists the allowed files and actions |
 | `read_file` | Reads a file from the allow list |
@@ -39,13 +33,13 @@ Actions run without a shell, and every `{placeholder}` has to match the regex yo
 | `edit_any_file` | Applies snippet edits to any file |
 | `run_action` | Runs a configured action |
 | `run_check` | Runs a configured action marked `readOnly`, refuses the rest |
-| `run_command` | Runs any shell command. You see the exact command in the approval prompt. Turn it off with `shell.enabled: false` |
+| `run_command` | Runs any shell command, this is dangerous. Turn it off with `shell.enabled: false` |
 
-Split the tools by trust in your client. `list_protected`, `read_file`, `edit_file` and `run_check` only touch what your config allows, so they can run without asking. `read_any_file`, `edit_any_file`, `run_action` and `run_command` should always ask. Never set `run_command` to "always allow", since that hands the agent a shell on your host.
+Split the tools by trust in your client. `list_protected`, `read_file`, `edit_file` and `run_check` only changes what your config allows, so they can run without asking. `read_any_file`, `edit_any_file`, `run_action` and `run_command` should always ask. Never set `run_command` to "always allow", since that gives the agent a shell on your host.
 
 ## Install
 
-You need Node 22.18 or newer. It's written in TypeScript and Node runs the `.ts` files directly, so there's no build step.
+You need Node 22.18 or newer.
 
 ```sh
 git clone https://github.com/khaosdoctor/host-protection-mcp.git
@@ -55,7 +49,7 @@ mkdir -p ~/.config/host-protection-mcp
 cp examples/hermes.yaml ~/.config/host-protection-mcp/config.yaml
 ```
 
-Install it somewhere the agent can't write to. If the agent can edit this server or its config, the protection is gone.
+Install it somewhere the agent can't write to. If the agent can edit this server or its config, this is kinda useless.
 
 ## Running
 
@@ -63,9 +57,7 @@ Install it somewhere the agent can't write to. If the agent can edit this server
 node src/server.ts [config-file]
 ```
 
-The server talks MCP over stdin and stdout, so you won't run it by hand. Your MCP client starts it with this command (see [Connecting a client](#connecting-a-client)).
-
-There are no flags. The only argument is the path to the config file, and you can leave it out. The server takes the first config it finds in this order.
+The server talks MCP over stdin and stdout, so it can't be started or operated manually. Your MCP client starts it with this command (see [Connecting a client](#connecting-a-client)).
 
 1. The argument, `node src/server.ts /etc/my-agent/protection.yaml`
 2. The `HOST_PROTECTION_CONFIG` environment variable
@@ -155,7 +147,7 @@ Settings for `run_command`. Configured actions are still useful next to it, sinc
 
 | Key | Default | What it does |
 |---|---|---|
-| `backupDir` | `~/.local/state/host-protection-mcp/backups` | Where the old version of a file goes before every edit. The name is the full path with `/` swapped for `_`, plus a timestamp. Nothing cleans this folder up, so it grows with every change |
+| `backupDir` | `~/.local/state/host-protection-mcp/backups` | After every edit, the mcp makes a backup in this directory. Nothing cleans this folder up, so it grows with every change |
 | `maxBytes` | `1000000` | Edits that would make a file bigger than this are refused |
 
 To undo a change, copy the backup over the file.
@@ -169,7 +161,7 @@ cp ~/.local/state/host-protection-mcp/backups/_home_me_.hermes_config.yaml.17644
 
 The approval comes from your client, so set it to always ask for the tools that change things.
 
-In Hermes, add the server twice with a different trust level. You'll get Approve and Deny buttons for every call to the untrusted one.
+In Hermes, for example, you can add this multiple times so you get different levels of trust per tool:
 
 ```yaml
 mcp_servers:
@@ -187,7 +179,7 @@ mcp_servers:
       include: [read_any_file, edit_any_file, run_action, run_command]
 ```
 
-If your actions call `systemctl --user` or `journalctl --user`, also pass `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` in the server's `env`, since Hermes starts MCP servers with a trimmed environment.
+If your actions call `systemctl --user` or `journalctl --user`, also pass `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` in the server's `env`.
 
 In Claude Code, add it and leave its tools out of your allow list so every call prompts.
 
@@ -216,7 +208,3 @@ npm install
 npm run typecheck
 npm test
 ```
-
-## License
-
-MIT
