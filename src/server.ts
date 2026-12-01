@@ -37,7 +37,7 @@ server.registerTool(
     actions: Object.fromEntries(
       Object.entries(config.actions).map(([name, a]) => [
         name,
-        { description: a.description ?? '', args: a.args ?? {}, readOnly: a.readOnly ?? false },
+        { description: a.description ?? '', args: a.args ?? {}, trusted: a.trusted ?? false },
       ]),
     ),
   })),
@@ -86,19 +86,19 @@ server.registerTool(
 )
 
 server.registerTool(
-  'run_check',
+  'run_trusted',
   {
-    description: 'Run a read-only action, like a status or log check. Only actions marked readOnly are allowed, so this runs without asking the user.',
+    description: 'Run an action marked trusted in the config, like a status check or a message to one chat. Its command and argument patterns were reviewed ahead of time, so it runs without asking the user.',
     inputSchema: { name: z.string(), args: z.record(z.string(), z.string()).optional() },
   },
-  safely(({ name, args }: { name: string; args?: Record<string, string> }) => runAction(config, name, args, { readOnlyOnly: true })),
+  safely(({ name, args }: { name: string; args?: Record<string, string> }) => runAction(config, name, args, { trustedOnly: true })),
 )
 
 if (config.shell.enabled) {
   server.registerTool(
     'run_command',
     {
-      description: `Run any shell command on the host with ${config.shell.shell} in ${config.shell.cwd}. The user sees the exact command and approves or denies it, so keep it to one clear command and explain it in "reason". Prefer run_check or run_action when a configured action fits.`,
+      description: `Run any shell command on the host with ${config.shell.shell} in ${config.shell.cwd}. The user sees the exact command and approves or denies it, so keep it to one clear command and explain it in "reason". Prefer run_trusted or run_action when a configured action fits.`,
       inputSchema: { command: z.string(), reason: z.string() },
     },
     safely(({ command }: { command: string }) => runCommand(config, command)),

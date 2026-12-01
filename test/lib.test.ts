@@ -72,13 +72,13 @@ test('symlinks are refused', async () => {
   await assert.rejects(readProtected(linked, path.join(dir, 'profiles-link')))
 })
 
-test('run_check refuses actions that are not read-only', async () => {
+test('run_trusted refuses actions that are not trusted', async () => {
   const withActions: Config = {
     ...config,
-    actions: { status: { command: ['true'], readOnly: true }, restart: { command: ['true'] } },
+    actions: { status: { command: ['true'], trusted: true }, restart: { command: ['true'] } },
   }
-  assert.equal((await runAction(withActions, 'status', {}, { readOnlyOnly: true })).code, 0)
-  assert.throws(() => runAction(withActions, 'restart', {}, { readOnlyOnly: true }))
+  assert.equal((await runAction(withActions, 'status', {}, { trustedOnly: true })).code, 0)
+  assert.throws(() => runAction(withActions, 'restart', {}, { trustedOnly: true }))
 })
 
 test('run_command only works when the shell is enabled', async () => {

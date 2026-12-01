@@ -32,10 +32,10 @@ The calls won't send the whole file, but a snippet of what is being looked at an
 | `edit_file` | Applies snippet edits to an allow-list file marked `write: true`, returns the actions to run after it |
 | `edit_any_file` | Applies snippet edits to any file |
 | `run_action` | Runs a configured action |
-| `run_check` | Runs a configured action marked `readOnly`, refuses the rest |
+| `run_trusted` | Runs a configured action marked `trusted`, refuses the rest |
 | `run_command` | Runs any shell command, this is dangerous. Turn it off with `shell.enabled: false` |
 
-Split the tools by trust in your client. `list_protected`, `read_file`, `edit_file` and `run_check` only changes what your config allows, so they can run without asking. `read_any_file`, `edit_any_file`, `run_action` and `run_command` should always ask. Never set `run_command` to "always allow", since that gives the agent a shell on your host.
+Split the tools by trust in your client. `list_protected`, `read_file`, `edit_file` and `run_trusted` only changes what your config allows, so they can run without asking. `read_any_file`, `edit_any_file`, `run_action` and `run_command` should always ask. Never set `run_command` to "always allow", since that gives the agent a shell on your host.
 
 ## Install
 
@@ -126,7 +126,7 @@ Each key under `actions` is a name the agent passes to `run_action`.
 | `description` | no | | Shown to the agent in `list_protected`, so it knows when to use the action |
 | `args` | no | `{}` | Placeholders the agent can fill. The key is the placeholder name used as `{name}` in `command`, the value is a regex the whole value has to match. Undeclared arguments are refused |
 | `timeoutSeconds` | no | `120` | The command is killed after this long |
-| `readOnly` | no | `false` | Lets `run_check` run it. Only mark commands that change nothing and don't print secrets, since `run_check` usually runs without asking |
+| `trusted` | no | `false` | Lets `run_trusted` run it without asking, while `run_action` still asks. Only mark commands with a fixed command and tight argument regexes that don't print secrets, like a status check or a message to one chat |
 
 The agent gets the exit code and the last 8000 characters of output back.
 
@@ -134,7 +134,7 @@ Commands that restart the agent's own process will also kill this server before 
 
 ### shell
 
-Settings for `run_command`. Configured actions are still useful next to it, since `run_check` can run read-only ones without a prompt.
+Settings for `run_command`. Configured actions are still useful next to it, since `run_trusted` can run trusted ones without a prompt.
 
 | Key | Default | What it does |
 |---|---|---|
@@ -170,7 +170,7 @@ mcp_servers:
     args: [/path/to/host-protection-mcp/src/server.ts]
     trust: full
     tools:
-      include: [list_protected, read_file, edit_file, run_check]
+      include: [list_protected, read_file, edit_file, run_trusted]
   host_write:
     command: node
     args: [/path/to/host-protection-mcp/src/server.ts]
